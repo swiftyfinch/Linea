@@ -12,6 +12,10 @@ on:
 permissions:
   contents: write
 
+env:
+  # Shown in the release title: "<emoji> v1.2.3"
+  RELEASE_EMOJI: "📐"
+
 jobs:
   release:
     runs-on: ubuntu-latest
@@ -23,15 +27,32 @@ jobs:
       - name: Compute next version
         id: version
         run: |
-          latest=$(git tag --list '[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
-          IFS=. read -r major minor patch <<< "${latest:-0.0.0}"
+          previous=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          IFS=. read -r major minor patch <<< "${previous#v}"
+          major=${major:-0}; minor=${minor:-0}; patch=${patch:-0}
           case "${{ inputs.bump }}" in
             major) major=$((major + 1)); minor=0; patch=0 ;;
             minor) minor=$((minor + 1)); patch=0 ;;
             patch) patch=$((patch + 1)) ;;
           esac
-          echo "previous=${latest}" >> "$GITHUB_OUTPUT"
-          echo "next=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
+          echo "previous=${previous}" >> "$GITHUB_OUTPUT"
+          echo "next=v${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
+
+      - name: Build release notes
+        env:
+          PREVIOUS: ${{ steps.version.outputs.previous }}
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          repository_url="${{ github.server_url }}/${{ github.repository }}"
+          range=${PREVIOUS:+$PREVIOUS..}HEAD
+          {
+            echo "## What's Changed"
+            git log --no-merges --format="- [%s]($repository_url/commit/%H) %H" "$range"
+            if [ -n "$PREVIOUS" ]; then
+              echo
+              echo "**Full Changelog**: $repository_url/compare/$PREVIOUS...$NEXT"
+            fi
+          } > release-notes.md
 
       - name: Create and push tag
         run: |
@@ -44,8 +65,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          args=(--verify-tag --generate-notes --title "${{ steps.version.outputs.next }}")
-          if [ -n "${{ steps.version.outputs.previous }}" ]; then
-            args+=(--notes-start-tag "${{ steps.version.outputs.previous }}")
-          fi
-          gh release create "${{ steps.version.outputs.next }}" "${args[@]}"
+          gh release create "${{ steps.version.outputs.next }}" \
+            --verify-tag \
+            --title "${RELEASE_EMOJI} ${{ steps.version.outputs.next }}" \
+            --notes-file release-notes.md
