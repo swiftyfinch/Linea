@@ -1,30 +1,43 @@
+/// Absolute threshold below which a matrix coefficient is treated as zero.
+private let coefficientTolerance = 1e-9
+/// Threshold for contradiction checks, relative to the largest constant in the system.
+private let relativeConstantTolerance = 1e-9
+
 /// A system of linear equations parsed from text.
 public struct LinearSystem {
-    private var equations: [LinearExpression] = []
+    private let equations: [LinearExpression]
 
-    /// Each element is one equation, e.g. "2x + 3 = y".
+    /// Each element is one equation, e.g. "2x + 3 = y". Blank lines are ignored.
     public init(_ lines: [String]) throws {
-        for line in lines where !line.allSatisfy({ $0.isWhitespace }) {
-            equations.append(try parseEquation(line))
-        }
+        equations = try lines
+            .filter { !$0.allSatisfy(\.isWhitespace) }
+            .map(parseEquation)
     }
 
     /// Returns every variable that has a unique solution.
     /// Variables that stay free (underdetermined) are omitted.
-    public func solve() -> [String: Double] {
+    ///
+    /// - Throws: ``LineaError/inconsistent`` if the equations contradict each other.
+    public func solve() throws -> [String: Double] {
         let variables = Array(Set(equations.flatMap { $0.coefficients.keys })).sorted()
+        let constantColumn = variables.count
+
         var matrix = makeAugmentedMatrix(variables: variables)
-        let pivotRowByColumn = reduceToReducedRowEchelonForm(&matrix, variableCount: variables.count)
+        let largestConstant = matrix.map { abs($0[constantColumn]) }.max() ?? 0
+
+        let pivotRowByColumn = reduceToReducedRowEchelonForm(&matrix, constantColumn: constantColumn)
+        let rank = pivotRowByColumn.compactMap { $0 }.count
+        try ensureConsistent(matrix, rank: rank, constantColumn: constantColumn, largestConstant: largestConstant)
 
         var solution: [String: Double] = [:]
         for (column, variable) in variables.enumerated() {
             guard let row = pivotRowByColumn[column] else { continue }
             // A pivot variable is unique only if its row has no free columns.
-            let dependsOnFreeVariable = (0..<variables.count).contains {
-                $0 != column && abs(matrix[row][$0]) > tolerance
+            let dependsOnFreeVariable = (0..<constantColumn).contains {
+                $0 != column && abs(matrix[row][$0]) > coefficientTolerance
             }
             if !dependsOnFreeVariable {
-                solution[variable] = matrix[row][variables.count]
+                solution[variable] = matrix[row][constantColumn]
             }
         }
         return solution
@@ -51,27 +64,28 @@ public struct LinearSystem {
     /// Returns, for each variable column, the row holding its pivot (nil if the variable is free).
     private func reduceToReducedRowEchelonForm(
         _ matrix: inout [[Double]],
-        variableCount: Int
+        constantColumn: Int
     ) -> [Int?] {
-        let lastColumn = variableCount
-        var pivotRowByColumn = [Int?](repeating: nil, count: variableCount)
+        var pivotRowByColumn = [Int?](repeating: nil, count: constantColumn)
         var pivotRow = 0
 
-        for column in 0..<variableCount where pivotRow < matrix.count {
+        for column in 0..<constantColumn where pivotRow < matrix.count {
             var bestRow = pivotRow
             for row in pivotRow..<matrix.count where abs(matrix[row][column]) > abs(matrix[bestRow][column]) {
                 bestRow = row
             }
-            guard abs(matrix[bestRow][column]) > tolerance else { continue }
+            guard abs(matrix[bestRow][column]) > coefficientTolerance else { continue }
 
             matrix.swapAt(pivotRow, bestRow)
             let pivot = matrix[pivotRow][column]
-            for k in column...lastColumn { matrix[pivotRow][k] /= pivot }
+            for columnIndex in column...constantColumn {
+                matrix[pivotRow][columnIndex] /= pivot
+            }
 
-            for row in 0..<matrix.count where row != pivotRow && abs(matrix[row][column]) > tolerance {
+            for row in 0..<matrix.count where row != pivotRow && abs(matrix[row][column]) > coefficientTolerance {
                 let factor = matrix[row][column]
-                for k in column...lastColumn {
-                    matrix[row][k] -= factor * matrix[pivotRow][k]
+                for columnIndex in column...constantColumn {
+                    matrix[row][columnIndex] -= factor * matrix[pivotRow][columnIndex]
                 }
             }
 
@@ -80,6 +94,17 @@ public struct LinearSystem {
         }
         return pivotRowByColumn
     }
-}
 
-private let tolerance = 1e-9
+    /// Rows below the rank have no coefficients left, so a non-zero constant means "0 = c".
+    private func ensureConsistent(
+        _ matrix: [[Double]],
+        rank: Int,
+        constantColumn: Int,
+        largestConstant: Double
+    ) throws {
+        let tolerance = relativeConstantTolerance * max(1, largestConstant)
+        for row in rank..<matrix.count where abs(matrix[row][constantColumn]) > tolerance {
+            throw LineaError.inconsistent
+        }
+    }
+}
