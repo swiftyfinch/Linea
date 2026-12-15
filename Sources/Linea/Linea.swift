@@ -19,3 +19,20 @@ public func calculate(_ equations: [String], find names: [String]) throws -> [St
     let solution = try LinearSystem(equations).solve()
     return solution.filter { names.contains($0.key) }
 }
+
+/// Same as ``calculate(_:find:)-(_,String)`` but returns an integer.
+///
+///     let x: Int? = try calculate(["2x = 8"], find: "x")   // 4
+///
+/// - Throws: ``LineaError/notAnInteger(_:)`` if the value is not (nearly) an integer,
+///   plus the errors of the `Double` overload.
+public func calculate(_ equations: [String], find name: String) throws -> Int? {
+    guard let value: Double = try calculate(equations, find: name) else { return nil }
+    let rounded = value.rounded()
+    guard abs(value - rounded) <= integerTolerance, let integer = Int(exactly: rounded) else {
+        throw LineaError.notAnInteger(value)
+    }
+    return integer
+}
+
+private let integerTolerance = 1e-6
