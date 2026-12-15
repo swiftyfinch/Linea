@@ -23,11 +23,13 @@ private func expectEqual(_ actual: Double?, _ expected: Double, sourceLocation: 
     }
 
     @Test func underdeterminedVariableIsNil() throws {
-        #expect(try calculate(["x + y = 10"], find: "x") == nil)
+        let value: Double? = try calculate(["x + y = 10"], find: "x")
+        #expect(value == nil)
     }
 
     @Test func unknownNameIsNil() throws {
-        #expect(try calculate(["x = 1"], find: "y") == nil)
+        let value: Double? = try calculate(["x = 1"], find: "y")
+        #expect(value == nil)
     }
 
     @Test func variableDeterminedIndirectlyThroughSharedEquations() throws {
@@ -115,7 +117,25 @@ private func expectEqual(_ actual: Double?, _ expected: Double, sourceLocation: 
 
     @Test func contradictingEquationsAreInconsistent() {
         #expect(throws: LineaError.inconsistent) {
-            try calculate(["x = 1", "x = 2"], find: "x")
+            let _: Double? = try calculate(["x = 1", "x = 2"], find: "x")
+        }
+    }
+}
+
+@Suite struct IntegerResultTests {
+    @Test func returnsInteger() throws {
+        let value: Int? = try calculate(["2x + 3 = 11"], find: "x")
+        #expect(value == 4)
+    }
+
+    @Test func unknownIsNil() throws {
+        let value: Int? = try calculate(["x + y = 10"], find: "x")
+        #expect(value == nil)
+    }
+
+    @Test func fractionalThrows() {
+        #expect(throws: LineaError.self) {
+            let _: Int? = try calculate(["2x = 7"], find: "x")
         }
     }
 }
