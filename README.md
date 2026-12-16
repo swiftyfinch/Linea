@@ -5,22 +5,80 @@ Tiny Swift library that solves linear equations written as strings.
 ```swift
 import Linea
 
-let x = try calculate(["2x + 3 = 11"], find: "x")                           // 4
-let results = try calculate(["x + y = 10", "x - y = 2"], find: ["x", "y"])  // x = 6, y = 4
+// 4
+let x: Int? = try calculate(["2x + 3 = 11"], find: "x")
+
+// ["x": 6.0, "y": 4.0]
+let results: [String: Double] = try calculate(
+    [
+        "x + y = 10",
+        "x - y = 2"
+    ],
+    find: ["x", "y"]
+)
 ```
 
-## Behavior
+## Installation
 
-- Equations support `+ - * /`, parentheses, unary signs \
-  and implicit multiplication after a number (`2x`, `3(x + 1)`).
-- Variables that are not uniquely determined are omitted \
-  (`nil` for a single name).
-- `calculate` throws `LineaError`: \
-  `.syntax`, \
-  `.nonLinear` (e.g. `x * y`), \
-  `.inconsistent` (e.g. `x = 1` and `x = 2`) or \
-  `.notAnInteger`.
-- Results are `Double` by default. \
-  Ask for an integer through the type: \
-  `let x: Int? = try calculate(..., find: "x")`. \
-  It throws `.notAnInteger` if the value is fractional.
+Add Linea to your `Package.swift`:
+
+```swift
+dependencies: [
+    .package(url: "https://github.com/swiftyfinch/Linea.git", from: "0.1.1")
+]
+```
+
+Then add the product to your target:
+
+```swift
+.target(
+    name: "MyTarget",
+    dependencies: [
+        .product(name: "Linea", package: "Linea")
+    ]
+)
+```
+
+In Xcode: File → Add Package Dependencies… and paste the repository URL. \
+Requires Swift 6.0 or later.
+
+## Syntax
+
+Linear equations with `+ - * /`, parentheses and unary signs. \
+A number may be written right before a variable or parenthesis (implicit multiplication); \
+`2 3` or `2a b` are rejected.
+
+All of these are valid:
+
+```swift
+"2x + 3 = 11"
+"3(x + 1) = y"
+"-(a - b) / 2 = c"
+```
+
+## Results
+
+Values are `Double` by default. To get an integer, annotate the result type as in the first example. \
+Variables that cannot be determined from the equations are omitted (`nil` for a single name).
+
+## Errors
+
+`calculate` throws `LineaError`:
+
+| Case            | When                                          |
+|-----------------|-----------------------------------------------|
+| `.syntax`       | an equation cannot be parsed                  |
+| `.nonLinear`    | variables are multiplied, e.g. `x * y = 4`    |
+| `.inconsistent` | equations contradict, e.g. `x = 1`, `x = 2`   |
+| `.notAnInteger` | `Int` requested, but the value is fractional  |
+
+## How it works
+
+All equations are solved together as one linear system using Gauss–Jordan elimination on `Double`. \
+A variable is returned only if it is uniquely determined.
+
+Limitations:
+
+- Floating-point arithmetic, not exact rationals: results carry small rounding error.
+- Dense matrix, O(n³): fine for hundreds of variables, not for thousands.
+- Linear equations only.
