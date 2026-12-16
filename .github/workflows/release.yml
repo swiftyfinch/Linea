@@ -14,7 +14,7 @@ permissions:
 
 env:
   # Shown in the release title: "<emoji> v1.2.3"
-  RELEASE_EMOJI: "📐"
+  RELEASE_EMOJI: "❎"
 
 jobs:
   release:
