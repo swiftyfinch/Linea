@@ -38,10 +38,19 @@ jobs:
           echo "previous=${previous}" >> "$GITHUB_OUTPUT"
           echo "next=v${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
 
-      - name: Create and push tag
+      - name: Sync version in README
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          version="${{ steps.version.outputs.next }}"
+          sed -i -E "s|(Linea\.git\", from: \")[^\"]*|\1${version#v}|" README.md
+          if ! git diff --quiet README.md; then
+            git commit -am "Bump version in README to ${version#v}"
+            git push origin HEAD
+          fi
+
+      - name: Create and push tag
+        run: |
           git tag -a "${{ steps.version.outputs.next }}" -m "${{ steps.version.outputs.next }}"
           git push origin "${{ steps.version.outputs.next }}"
 
