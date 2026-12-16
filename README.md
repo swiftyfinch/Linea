@@ -1,4 +1,4 @@
-# Linea
+# ❎ Linea
 
 Tiny Swift library that solves linear equations written as strings.
 
