@@ -61,6 +61,16 @@ All of these are valid:
 Values are `Double` by default. To get an integer, annotate the result type as in the first example. \
 Variables that cannot be determined from the equations are omitted (`nil` for a single name).
 
+## Reusing a system
+
+To solve once and query several variables, use `LinearSystem`:
+
+```swift
+let solution = try LinearSystem(equations).solve()
+let shovel = solution["SHOVEL"]
+let x = solution["X"]
+```
+
 ## Errors
 
 `calculate` throws `LineaError`:
@@ -82,3 +92,7 @@ Limitations:
 - Floating-point arithmetic, not exact rationals: results carry small rounding error.
 - Dense matrix, O(n³): fine for hundreds of variables, not for thousands.
 - Linear equations only.
+
+---
+
+Inspired by [Advent of Code 2026, Day 7 (Part 2)](https://adventofcode.com/2026/day/7).
